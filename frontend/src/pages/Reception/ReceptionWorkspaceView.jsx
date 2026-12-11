@@ -8,6 +8,7 @@ import { useSocket } from '../../providers/SocketProvider';
 import { useAuthStore } from '../../store/authStore';
 import { FollowUpVisitsSection } from '../../components/common/FollowUpVisitsSection';
 import { PatientHistoryModal } from '../../components/modals/PatientHistoryModal';
+import { PaginationBar } from '../../components/ui/PaginationBar';
 import {
   Users,
   UserPlus,
@@ -74,6 +75,15 @@ export const ReceptionWorkspaceView = () => {
 
   // Selected Doctor for Token Generation
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
+  const selectedDoctorIdRef = useRef('');
+  selectedDoctorIdRef.current = selectedDoctorId;
+
+  // Registered Directory Pagination (keeps DOM light and INP < 50ms even with 10k+ patients)
+  const DIRECTORY_PAGE_SIZE = 50;
+  const [directoryPage, setDirectoryPage] = useState(1);
+  const [totalPatientsCount, setTotalPatientsCount] = useState(0);
+  const [totalDirectoryPages, setTotalDirectoryPages] = useState(1);
+  const [returningRemoteResults, setReturningRemoteResults] = useState([]);
 
   // Returning Patient State
   const [returningSearch, setReturningSearch] = useState('');
@@ -90,12 +100,31 @@ export const ReceptionWorkspaceView = () => {
   // Inline details view for registered patient
   const [expandedPatientId, setExpandedPatientId] = useState(null);
 
-  // Fetch all registered patients
-  const fetchRegisteredPatients = useCallback(async () => {
+  // Fetch paginated registered patients from server
+  const fetchRegisteredPatients = useCallback(async (page = 1, query = '') => {
     try {
-      const res = await axiosClient.get('/patients');
-      const list = Array.isArray(res) ? res : (res?.data ?? res ?? []);
-      setPatients(Array.isArray(list) ? list : []);
+      const params = {
+        paginated: true,
+        page,
+        limit: DIRECTORY_PAGE_SIZE,
+      };
+      const trimmed = String(query || '').trim();
+      if (trimmed) params.query = trimmed;
+
+      const res = await axiosClient.get('/patients', { params });
+      const payload = res?.data !== undefined && !Array.isArray(res) && !Array.isArray(res?.items) ? res.data : res;
+
+      if (payload && Array.isArray(payload.items)) {
+        setPatients(payload.items);
+        setTotalPatientsCount(Number(payload.total) || payload.items.length);
+        setTotalDirectoryPages(Number(payload.totalPages) || 1);
+      } else {
+        const list = Array.isArray(payload) ? payload : (payload?.data ?? []);
+        const safeList = Array.isArray(list) ? list : [];
+        setPatients(safeList);
+        setTotalPatientsCount(safeList.length);
+        setTotalDirectoryPages(Math.max(1, Math.ceil(safeList.length / DIRECTORY_PAGE_SIZE)));
+      }
     } catch (err) {
       console.error('Failed to load registered patients:', err);
     }
@@ -136,19 +165,19 @@ export const ReceptionWorkspaceView = () => {
 
       // Default select the first available doctor if none selected
       const available = docList.filter((d) => d.isAvailable !== false);
-      if (available.length > 0 && !selectedDoctorId) {
+      if (available.length > 0 && !selectedDoctorIdRef.current) {
         setSelectedDoctorId(available[0]._id);
-      } else if (docList.length > 0 && !selectedDoctorId) {
+      } else if (docList.length > 0 && !selectedDoctorIdRef.current) {
         setSelectedDoctorId(docList[0]._id);
       }
     } catch (err) {
       console.error('Failed to fetch doctor roster:', err);
     }
-  }, [selectedDoctorId]);
+  }, []);
 
   const fetchAllData = useCallback(async () => {
     setIsLoading(true);
-    await Promise.all([fetchRegisteredPatients(), fetchQueuedPatients(), fetchDoctors()]);
+    await Promise.all([fetchRegisteredPatients(1, ''), fetchQueuedPatients(), fetchDoctors()]);
     setIsLoading(false);
   }, [fetchRegisteredPatients, fetchQueuedPatients, fetchDoctors]);
 
@@ -235,28 +264,41 @@ export const ReceptionWorkspaceView = () => {
   const activeDoctors = React.useMemo(() => doctors.filter((d) => d.isAvailable !== false), [doctors]);
 
   // Debounce patient directory search — avoids filtering full roster on every keystroke
-  const debouncedSearchTerm = useDebounce(searchTerm, 200);
-  const debouncedReturningSearch = useDebounce(returningSearch, 200);
+  const debouncedSearchTerm = useDebounce(searchTerm, 250);
+  const debouncedReturningSearch = useDebounce(returningSearch, 250);
   const lowerSearch = debouncedSearchTerm.toLowerCase();
 
-  // Dynamically load matching patient records from server when searching
+  // Reset directory to page 1 when search term changes
+  const prevSearchRef = useRef('');
   useEffect(() => {
-    const term = (debouncedSearchTerm || debouncedReturningSearch || '').trim();
+    const trimmed = debouncedSearchTerm.trim();
+    if (prevSearchRef.current !== trimmed) {
+      prevSearchRef.current = trimmed;
+      setDirectoryPage(1);
+      fetchRegisteredPatients(1, trimmed);
+    }
+  }, [debouncedSearchTerm, fetchRegisteredPatients]);
+
+  // Fetch specific page when directoryPage changes
+  const handleDirectoryPageChange = useCallback((nextPage) => {
+    setDirectoryPage(nextPage);
+    fetchRegisteredPatients(nextPage, debouncedSearchTerm.trim());
+  }, [debouncedSearchTerm, fetchRegisteredPatients]);
+
+  // Dynamically load matching returning patient records from server when searching
+  useEffect(() => {
+    const term = debouncedReturningSearch.trim();
     if (term.length >= 2) {
-      axiosClient.get('/patients', { params: { query: term } })
+      axiosClient.get('/patients', { params: { query: term, limit: 10 } })
         .then((res) => {
           const list = Array.isArray(res) ? res : (res?.data ?? []);
-          if (Array.isArray(list) && list.length > 0) {
-            setPatients((prev) => {
-              const existingIds = new Set(prev.map((p) => String(p._id)));
-              const newItems = list.filter((p) => !existingIds.has(String(p._id)));
-              return newItems.length > 0 ? [...prev, ...newItems] : prev;
-            });
-          }
+          setReturningRemoteResults(Array.isArray(list) ? list : []);
         })
         .catch(() => {});
+    } else {
+      setReturningRemoteResults([]);
     }
-  }, [debouncedSearchTerm, debouncedReturningSearch]);
+  }, [debouncedReturningSearch]);
 
   // Deduplicate directory patient list by _id and uhid
   const uniquePatients = React.useMemo(() => {
@@ -287,19 +329,28 @@ export const ReceptionWorkspaceView = () => {
     );
   }, [uniquePatients, lowerSearch]);
 
-  // Memoized returning patients search
+  // Memoized returning patients search (combines local page + remote server matches)
   const returningSearchResults = React.useMemo(() => {
     const term = returningSearch.trim().toLowerCase();
     if (!term) return [];
-    return uniquePatients
-      .filter(
-        (p) =>
-          p.phone?.includes(term) ||
-          p.uhid?.toLowerCase().includes(term) ||
-          `${p.firstName} ${p.lastName}`.toLowerCase().includes(term)
-      )
-      .slice(0, 6);
-  }, [uniquePatients, returningSearch]);
+    const pool = [...returningRemoteResults, ...uniquePatients];
+    const seen = new Set();
+    const deduped = [];
+    for (const p of pool) {
+      const id = String(p._id || p.uhid || '');
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      if (
+        p.phone?.includes(term) ||
+        p.uhid?.toLowerCase().includes(term) ||
+        `${p.firstName} ${p.lastName}`.toLowerCase().includes(term)
+      ) {
+        deduped.push(p);
+        if (deduped.length >= 6) break;
+      }
+    }
+    return deduped;
+  }, [returningRemoteResults, uniquePatients, returningSearch]);
 
   // DOB & Age synchronization helper
   const handleDobChange = (e) => {
@@ -1181,7 +1232,7 @@ export const ReceptionWorkspaceView = () => {
                 Registered Patients Directory
               </h2>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                {uniquePatients.length} Total Patients
+                {totalPatientsCount || uniquePatients.length} Total Patients
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -1225,7 +1276,7 @@ export const ReceptionWorkspaceView = () => {
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
               {filteredAllPatients.length > 0 ? (
-                filteredAllPatients.map((pat) => {
+                filteredAllPatients.slice(0, DIRECTORY_PAGE_SIZE).map((pat) => {
                   const isQueued = queuedPatientIds.has((pat._id || '').toString());
                   const isExpanded = expandedPatientId === pat._id;
 
@@ -1324,6 +1375,14 @@ export const ReceptionWorkspaceView = () => {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={directoryPage}
+          totalPages={totalDirectoryPages}
+          totalItems={totalPatientsCount || filteredAllPatients.length}
+          pageSize={DIRECTORY_PAGE_SIZE}
+          onPageChange={handleDirectoryPageChange}
+          itemLabel="patients"
+        />
       </Card>
       {/* Patient Clinical History Modal */}
       <PatientHistoryModal

@@ -32,11 +32,13 @@ export class PharmacyService {
     if (query.category) filter.category = query.category;
     if (query.dosageForm) filter.dosageForm = query.dosageForm;
     if (query.search) {
-      const regex = new RegExp(query.search, 'i');
+      const safeSearch = String(query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(safeSearch, 'i');
       filter.$or = [{ name: regex }, { genericName: regex }, { brandName: regex }, { manufacturer: regex }];
     }
 
-    const medicines = await Medicine.find(filter).sort({ name: 1 }).lean();
+    const limit = query.limit ? Math.min(1000, Math.max(1, parseInt(query.limit, 10))) : 500;
+    const medicines = await Medicine.find(filter).sort({ name: 1 }).limit(limit).lean();
 
     // Attach batch & stock details
     const medicineIds = medicines.map((m) => m._id);

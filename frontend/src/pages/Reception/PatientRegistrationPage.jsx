@@ -4,6 +4,7 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { axiosClient } from '../../api/axiosClient';
+import { useDebounce } from '../../hooks/useDebounce';
 import { RegisterPatientModal } from '../../components/modals/RegisterPatientModal';
 import { IssueTokenModal } from '../../components/modals/IssueTokenModal';
 import { PatientHistoryModal } from '../../components/modals/PatientHistoryModal';
@@ -69,14 +70,17 @@ export const PatientRegistrationPage = () => {
 
   const [recentPatients, setRecentPatients] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebounce(searchQuery, 250);
 
   useEffect(() => {
-    fetchRecentPatients();
-  }, []);
+    fetchRecentPatients(debouncedSearchQuery);
+  }, [debouncedSearchQuery]);
 
-  const fetchRecentPatients = async () => {
+  const fetchRecentPatients = async (query = '') => {
     try {
-      const res = await axiosClient.get('/patients');
+      const params = { limit: 30 };
+      if (query && query.trim()) params.query = query.trim();
+      const res = await axiosClient.get('/patients', { params });
       // axiosClient interceptor already returns response.data,
       // so res = { success, data: [...] } or directly the array
       const list = Array.isArray(res) ? res : (res?.data ?? res ?? []);
@@ -587,7 +591,7 @@ export const PatientRegistrationPage = () => {
 
             <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
               {filteredPatients.length > 0 ? (
-                filteredPatients.map((p) => (
+                filteredPatients.slice(0, 30).map((p) => (
                   <div
                     key={p._id}
                     className="p-3 rounded-lg bg-slate-50 border border-slate-200 hover:border-indigo-200 transition-colors flex items-center justify-between text-xs"

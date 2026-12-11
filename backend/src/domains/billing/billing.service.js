@@ -321,9 +321,11 @@ export class BillingService {
     const pendingPatientIds = new Set(pendingPrescriptions.map(p => String(p.patientId?._id || p.patientId)));
 
     const invoices = await Invoice.find(query)
-      .populate('patientId')
+      .populate('patientId', 'firstName lastName uhid phone age gender')
       .populate('hospitalId', 'name code domain address contactPhone contactEmail logo')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .lean();
 
     // Exclude invoices for patients whose pharmacy dispensing is still in progress
     return invoices.filter((inv) => !pendingPatientIds.has(String(inv.patientId?._id || inv.patientId)));
@@ -347,6 +349,7 @@ export class BillingService {
       .populate('doctorId', 'name specialization')
       .populate('consultationId', 'chiefComplaints vitals prescriptions consultationFee doctorProcedureCharges')
       .sort({ 'doctorReviewQuery.requestedAt': -1 })
+      .limit(200)
       .lean();
   }
 
@@ -497,30 +500,50 @@ export class BillingService {
       .populate({
         path: 'invoiceId',
         populate: [
-          { path: 'patientId' },
+          { path: 'patientId', select: 'firstName lastName uhid phone age gender' },
           { path: 'doctorId', select: 'name specialization cabinNo' },
         ],
       })
-      .populate('patientId')
+      .populate('patientId', 'firstName lastName uhid phone age gender')
       .populate('cashierId', 'name email role')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .lean();
 
-    const enriched = await Promise.all(
-      receipts.map(async (rc) => {
-        const rcObj = rc.toObject();
-        if (rcObj.invoiceId && !rcObj.invoiceId.doctorId && rcObj.invoiceId.patientId) {
-          const consult = await Consultation.findOne({ patientId: rcObj.invoiceId.patientId._id || rcObj.invoiceId.patientId })
-            .populate('doctorId', 'name specialization cabinNo')
-            .sort({ createdAt: -1 });
-          if (consult) {
-            rcObj.invoiceId.consultation = consult.toObject();
-          }
+    // Batch-fetch latest consultations for receipts whose invoice has no doctorId (eliminates N+1 queries)
+    const missingDoctorPatientIds = [
+      ...new Set(
+        receipts
+          .filter((rc) => rc.invoiceId && !rc.invoiceId.doctorId && rc.invoiceId.patientId)
+          .map((rc) => String(rc.invoiceId.patientId._id || rc.invoiceId.patientId))
+      ),
+    ];
+
+    const consultByPatient = new Map();
+    if (missingDoctorPatientIds.length > 0) {
+      const consults = await Consultation.find({ patientId: { $in: missingDoctorPatientIds } })
+        .select('patientId doctorId createdAt')
+        .populate('doctorId', 'name specialization cabinNo')
+        .sort({ createdAt: -1 })
+        .lean();
+      for (const c of consults) {
+        const pid = String(c.patientId);
+        if (!consultByPatient.has(pid)) {
+          consultByPatient.set(pid, c);
         }
-        return rcObj;
-      })
-    );
+      }
+    }
 
-    return enriched;
+    return receipts.map((rcObj) => {
+      if (rcObj.invoiceId && !rcObj.invoiceId.doctorId && rcObj.invoiceId.patientId) {
+        const pid = String(rcObj.invoiceId.patientId._id || rcObj.invoiceId.patientId);
+        const consult = consultByPatient.get(pid);
+        if (consult) {
+          rcObj.invoiceId.consultation = consult;
+        }
+      }
+      return rcObj;
+    });
   }
 
   /**
@@ -543,21 +566,23 @@ export class BillingService {
         .populate({
           path: 'invoiceId',
           populate: [
-            { path: 'patientId' },
+            { path: 'patientId', select: 'firstName lastName uhid phone age gender' },
             { path: 'doctorId', select: 'name specialization cabinNo' },
           ],
         })
-        .populate('patientId')
+        .populate('patientId', 'firstName lastName uhid phone age gender')
         .populate('cashierId', 'name email role')
         .populate('deletedBy', 'name email role')
         .sort({ deletedAt: -1, updatedAt: -1 })
+        .limit(200)
         .lean(),
       Invoice.find(query)
         .populate('hospitalId', 'name code domain address contactPhone contactEmail logo')
-        .populate('patientId')
+        .populate('patientId', 'firstName lastName uhid phone age gender')
         .populate('doctorId', 'name specialization cabinNo email')
         .populate('deletedBy', 'name email role')
         .sort({ deletedAt: -1, updatedAt: -1 })
+        .limit(200)
         .lean(),
     ]);
 

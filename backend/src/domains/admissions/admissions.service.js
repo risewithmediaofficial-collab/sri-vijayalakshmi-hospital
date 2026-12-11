@@ -121,6 +121,7 @@ export class AdmissionsService {
       .populate('assignedCaretakerId', 'name role assignedUnit shiftDetails phone')
       .populate({ path: 'bedId', populate: { path: 'assignedNurseId', select: 'name role assignedUnit shiftDetails phone' } })
       .sort({ createdAt: -1 })
+      .limit(200)
       .lean({ getters: true });
   }
 

@@ -122,5 +122,7 @@ diagnosticOrderSchema.index({ hospitalId: 1, testCategory: 1, createdAt: -1 });
 diagnosticOrderSchema.index({ hospitalId: 1, status: 1, createdAt: -1 });
 diagnosticOrderSchema.index({ hospitalId: 1, doctorId: 1, status: 1, createdAt: -1 });
 diagnosticOrderSchema.index({ hospitalId: 1, patientId: 1, createdAt: -1 });
+diagnosticOrderSchema.index({ hospitalId: 1, uhid: 1, createdAt: -1 });
+diagnosticOrderSchema.index({ 'billingQuery.invoiceId': 1 });
 
 export const DiagnosticOrder = tenantAwareModel(mongoose.model('DiagnosticOrder', diagnosticOrderSchema));

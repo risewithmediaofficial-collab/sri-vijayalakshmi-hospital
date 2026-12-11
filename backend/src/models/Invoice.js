@@ -57,5 +57,6 @@ invoiceSchema.index({ hospitalId: 1, isDeleted: 1, createdAt: -1 });
 invoiceSchema.index({ hospitalId: 1, status: 1, isDeleted: 1 });
 invoiceSchema.index({ hospitalId: 1, patientId: 1, createdAt: -1 });
 invoiceSchema.index({ hospitalId: 1, doctorId: 1, createdAt: -1 });
+invoiceSchema.index({ 'doctorReviewQuery.appointmentId': 1 });
 
 export const Invoice = tenantAwareModel(mongoose.model('Invoice', invoiceSchema));

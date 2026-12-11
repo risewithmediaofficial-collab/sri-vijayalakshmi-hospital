@@ -58,5 +58,7 @@ admissionSchema.plugin(encryptedFieldsPlugin, { fields: ['admissionReason'] });
 admissionSchema.index({ hospitalId: 1, status: 1 });
 admissionSchema.index({ hospitalId: 1, patientId: 1, createdAt: -1 });
 admissionSchema.index({ hospitalId: 1, createdAt: -1 });
+admissionSchema.index({ hospitalId: 1, uhid: 1, createdAt: -1 });
+admissionSchema.index({ hospitalId: 1, doctorId: 1, status: 1 });
 
 export const Admission = tenantAwareModel(mongoose.model('Admission', admissionSchema));

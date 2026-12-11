@@ -61,7 +61,7 @@ export const IssueTokenModal = ({ isOpen, onClose, onSuccess, initialPatient = n
   const fetchPatientsAndDoctors = async () => {
     try {
       const [pRes, sRes] = await Promise.all([
-        axiosClient.get('/patients'),
+        axiosClient.get('/patients', { params: { limit: 30 } }),
         axiosClient.get('/auth/staff'),
       ]);
       const allPatients = pRes.data || [];
@@ -97,6 +97,27 @@ export const IssueTokenModal = ({ isOpen, onClose, onSuccess, initialPatient = n
       console.error('Failed to fetch data for token issuance:', err);
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const term = searchQuery.trim();
+    if (term.length < 2) return;
+    const timer = setTimeout(() => {
+      axiosClient.get('/patients', { params: { query: term, limit: 30 } })
+        .then((res) => {
+          const list = Array.isArray(res) ? res : (res?.data ?? []);
+          if (Array.isArray(list) && list.length > 0) {
+            setPatients((prev) => {
+              const seen = new Set(prev.map((p) => String(p._id)));
+              const added = list.filter((p) => !seen.has(String(p._id)));
+              return added.length > 0 ? [...added, ...prev] : prev;
+            });
+          }
+        })
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, isOpen]);
 
   if (!isOpen) return null;
 

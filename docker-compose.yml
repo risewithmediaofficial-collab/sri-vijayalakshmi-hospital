@@ -10,6 +10,20 @@ services:
       - "${FRONTEND_PORT:-94}:80"
     depends_on:
       - backend
+      - backend-replica
+    networks:
+      - sri-vijayalakshmi-hospital_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-sri-vijayalakshmi-hospital}_redis
+    restart: always
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     networks:
       - sri-vijayalakshmi-hospital_net
 
@@ -46,6 +60,7 @@ services:
       PORT: 5011
       NODE_ENV: ${NODE_ENV:-production}
       MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/svlh_hospital_db}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:94}
       JWT_SECRET: ${JWT_SECRET:-sri-vijayalakshmi-hospital_production_jwt_secret_key_2026_x89_hospital_grade}
@@ -61,6 +76,41 @@ services:
       - "5011"
     depends_on:
       mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - sri-vijayalakshmi-hospital_net
+
+  backend-replica:
+    image: ${COMPOSE_PROJECT_NAME:-sri-vijayalakshmi-hospital}-backend:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-sri-vijayalakshmi-hospital}_backend_replica
+    restart: always
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 5011
+      NODE_ENV: ${NODE_ENV:-production}
+      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/svlh_hospital_db}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:94}
+      JWT_SECRET: ${JWT_SECRET:-sri-vijayalakshmi-hospital_production_jwt_secret_key_2026_x89_hospital_grade}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:-sri-vijayalakshmi-hospital_production_refresh_token_secret_key_2026_x89}
+      FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:-aHBtYnNfYWVzMjU2X2VuY3J5cHRpb25fa2V5XzMyYiE=}
+      SEARCH_HASH_KEY: ${SEARCH_HASH_KEY:-sri-vijayalakshmi-hospital_search_hash_secret_key_2026_production_safe_key_32b}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@srivijayalakshmihospital.com}
+      SUPER_ADMIN_BOOTSTRAP_PASSWORD: ${SUPER_ADMIN_BOOTSTRAP_PASSWORD:-SuperAdmin@2026!}
+    expose:
+      - "5011"
+    depends_on:
+      backend:
+        condition: service_started
+      mongo:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - sri-vijayalakshmi-hospital_net

@@ -26,6 +26,26 @@ class SocketManager {
       transports: ['websocket', 'polling'],
     });
 
+    // Attach Redis Pub/Sub adapter when REDIS_URL is configured (multi-replica load balancing)
+    if (process.env.REDIS_URL) {
+      Promise.all([
+        import('@socket.io/redis-adapter'),
+        import('redis'),
+      ])
+        .then(async ([{ createAdapter }, { createClient }]) => {
+          const pubClient = createClient({ url: process.env.REDIS_URL });
+          const subClient = pubClient.duplicate();
+          pubClient.on('error', (err) => console.warn('[Socket.IO Redis Pub Error]', err.message));
+          subClient.on('error', (err) => console.warn('[Socket.IO Redis Sub Error]', err.message));
+          await Promise.all([pubClient.connect(), subClient.connect()]);
+          this.io.adapter(createAdapter(pubClient, subClient));
+          console.log('[Socket.IO] Redis adapter connected for load-balanced real-time events');
+        })
+        .catch((err) => {
+          console.warn('[Socket.IO] Redis adapter unavailable, running in single-node mode:', err.message);
+        });
+    }
+
     this.io.use(async (socket, next) => {
       const rawToken = socket.handshake.auth?.token || socket.handshake.query?.token;
       if (!rawToken) {

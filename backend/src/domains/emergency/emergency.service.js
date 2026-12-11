@@ -143,7 +143,7 @@ export class EmergencyService {
     const filter = hospitalId
       ? { hospitalId, status: { $in: ['ACTIVE', 'RESPONDED'] } }
       : { status: { $in: ['ACTIVE', 'RESPONDED'] } };
-    return await Emergency.find(filter).sort({ createdAt: -1 }).lean({ getters: true });
+    return await Emergency.find(filter).sort({ createdAt: -1 }).limit(100).lean({ getters: true });
   }
 
   static async getEmergencyHistory(user) {

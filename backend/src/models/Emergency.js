@@ -53,5 +53,7 @@ const emergencySchema = new mongoose.Schema(
 // High-speed compound indexes for emergency triage queries
 emergencySchema.index({ hospitalId: 1, status: 1, createdAt: -1 });
 emergencySchema.index({ hospitalId: 1, createdAt: -1 });
+emergencySchema.index({ hospitalId: 1, patientId: 1, createdAt: -1 });
+emergencySchema.index({ hospitalId: 1, uhid: 1 });
 
 export const Emergency = tenantAwareModel(mongoose.model('Emergency', emergencySchema));

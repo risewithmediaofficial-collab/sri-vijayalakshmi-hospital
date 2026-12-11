@@ -645,6 +645,6 @@ export class DiagnosticsService {
   }
 
   static async getPatientReports(patientId, user) {
-    return await DiagnosticOrder.find({ patientId }).sort({ createdAt: -1 }).lean({ getters: true });
+    return await DiagnosticOrder.find({ patientId }).sort({ createdAt: -1 }).limit(100).lean({ getters: true });
   }
 }

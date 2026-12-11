@@ -6,6 +6,8 @@ import { StatCard } from '../../components/ui/StatCard';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { axiosClient } from '../../api/axiosClient';
+import { useDebounce } from '../../hooks/useDebounce';
+import { PaginationBar } from '../../components/ui/PaginationBar';
 import { ROLE_NAMES } from '../../utils/constants';
 import { useSocket } from '../../providers/SocketProvider';
 import {
@@ -54,6 +56,15 @@ export const HospitalAdminManagementViews = ({ viewType }) => {
   const [isDeletingPatient, setIsDeletingPatient] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [patientSearchTerm, setPatientSearchTerm] = useState('');
+  const debouncedPatientSearch = useDebounce(patientSearchTerm, 200);
+  const debouncedPendingBillingSearch = useDebounce(pendingBillingSearch, 200);
+  const debouncedDeletedBillingSearch = useDebounce(deletedBillingSearch, 200);
+  const debouncedPharmacyStockSearch = useDebounce(pharmacyStockSearch, 200);
+  const ADMIN_PAGE_SIZE = 50;
+  const [patientsPage, setPatientsPage] = useState(1);
+  const [invoicesPage, setInvoicesPage] = useState(1);
+  const [deletedReceiptsPage, setDeletedReceiptsPage] = useState(1);
+  const [medsPage, setMedsPage] = useState(1);
   const [billingSummary, setBillingSummary] = useState({
     totalRevenue: 0,
     totalBills: 0,
@@ -170,7 +181,7 @@ export const HospitalAdminManagementViews = ({ viewType }) => {
         diagnosticOrdersRes,
       ] = await Promise.all([
         axiosClient.get('/auth/staff').catch(() => ({ data: [] })),
-        axiosClient.get('/patients').catch(() => []),
+        axiosClient.get('/patients', { params: { limit: 250 } }).catch(() => []),
         axiosClient.get('/appointments/queue').catch(() => ({ data: [] })),
         axiosClient.get('/billing/invoices').catch(() => ({ data: [] })),
         axiosClient.get('/billing/receipts').catch(() => ({ data: [] })),
@@ -608,7 +619,9 @@ export const HospitalAdminManagementViews = ({ viewType }) => {
                   </thead>
                   <tbody className="divide-y divide-amber-100 text-slate-800">
                     {filteredUnpaidInvoices.length > 0 ? (
-                      filteredUnpaidInvoices.map((inv) => {
+                      filteredUnpaidInvoices
+                        .slice((invoicesPage - 1) * ADMIN_PAGE_SIZE, invoicesPage * ADMIN_PAGE_SIZE)
+                        .map((inv) => {
                         const pat = inv.patientId || {};
                         const items = inv.items || [];
                         return (
@@ -764,7 +777,9 @@ export const HospitalAdminManagementViews = ({ viewType }) => {
                   </thead>
                   <tbody className="divide-y divide-rose-100 text-slate-800">
                     {filteredDeletedReceipts.length > 0 ? (
-                      filteredDeletedReceipts.map((rc) => {
+                      filteredDeletedReceipts
+                        .slice((deletedReceiptsPage - 1) * ADMIN_PAGE_SIZE, deletedReceiptsPage * ADMIN_PAGE_SIZE)
+                        .map((rc) => {
                         const pat = rc.patientId || rc.invoiceId?.patientId || {};
                         const rcDocObj = rc.invoiceId?.doctorId || rc.invoiceId?.consultation?.doctorId;
                         const rcDocName = rc.invoiceId?.doctorName || rcDocObj?.name || rc.invoiceId?.consultation?.doctorId?.name;
@@ -1221,7 +1236,9 @@ export const HospitalAdminManagementViews = ({ viewType }) => {
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-800">
                     {filteredMeds.length > 0 ? (
-                      filteredMeds.map((med) => {
+                      filteredMeds
+                        .slice((medsPage - 1) * ADMIN_PAGE_SIZE, medsPage * ADMIN_PAGE_SIZE)
+                        .map((med) => {
                         const currQty = med.totalQuantity ?? med.currentStock ?? 0;
                         const minStock = med.minimumStockLevel ?? 20;
                         const isOutOfStock = currQty === 0;
@@ -1424,7 +1441,9 @@ export const HospitalAdminManagementViews = ({ viewType }) => {
                         </td>
                       </tr>
                     ) : (
-                      filteredPatients.map((pat) => {
+                      filteredPatients
+                        .slice((patientsPage - 1) * ADMIN_PAGE_SIZE, patientsPage * ADMIN_PAGE_SIZE)
+                        .map((pat) => {
                         const patientFullName = pat.name || `${pat.firstName || ''} ${pat.lastName || ''}`.trim() || 'Patient';
                         const statusLabel = pat.admissionStatus === 'ACTIVE_ADMISSION' ? 'ADMITTED (IPD)' : (pat.admissionStatus === 'DISCHARGED' ? 'DISCHARGED' : 'REGISTERED (OPD)');
                         const statusClass = pat.admissionStatus === 'ACTIVE_ADMISSION' ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200';
@@ -1468,6 +1487,14 @@ export const HospitalAdminManagementViews = ({ viewType }) => {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar
+                page={patientsPage}
+                totalPages={Math.max(1, Math.ceil(filteredPatients.length / ADMIN_PAGE_SIZE))}
+                totalItems={filteredPatients.length}
+                pageSize={ADMIN_PAGE_SIZE}
+                onPageChange={setPatientsPage}
+                itemLabel="patients"
+              />
             </Card>
           </div>
         );

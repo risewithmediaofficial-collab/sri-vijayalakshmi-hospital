@@ -541,24 +541,51 @@ export class PatientsService {
       filter.hospitalId = hId;
     }
 
-    if (query) {
+    if (query && String(query).trim()) {
+      const safeQuery = String(query).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = [
-        { uhid: { $regex: query, $options: 'i' } },
-        { firstName: { $regex: query, $options: 'i' } },
-        { lastName: { $regex: query, $options: 'i' } },
-        { phone: { $regex: query, $options: 'i' } },
+        { uhid: { $regex: safeQuery, $options: 'i' } },
+        { firstName: { $regex: safeQuery, $options: 'i' } },
+        { lastName: { $regex: safeQuery, $options: 'i' } },
+        { phone: { $regex: safeQuery, $options: 'i' } },
       ];
     }
-    // Select only fields needed for the roster list — avoid shipping full encrypted blobs
-    let q = Patient.find(filter)
-      .select('firstName lastName uhid phone gender dob category admissionStatus admissionCount activeAdmissionId branchId createdAt')
-      .sort({ createdAt: -1 });
 
-    if (options && options.limit && options.limit > 0) {
-      q = q.limit(options.limit);
+    const selectFields =
+      'firstName lastName uhid phone gender age dob category admissionStatus admissionCount activeAdmissionId branchId createdAt';
+
+    if (options && options.paginated) {
+      const limit = Math.min(200, Math.max(1, Number(options.limit) || 50));
+      const page = Math.max(1, Number(options.page) || 1);
+      const skip = (page - 1) * limit;
+
+      const [items, total] = await Promise.all([
+        Patient.find(filter)
+          .select(selectFields)
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        Patient.countDocuments(filter),
+      ]);
+
+      return {
+        items,
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      };
     }
 
-    return await q.lean();
+    // Select only fields needed for the roster list — avoid shipping full encrypted blobs
+    const effectiveLimit =
+      options && options.limit && options.limit > 0 ? Math.min(1000, options.limit) : 500;
+    return await Patient.find(filter)
+      .select(selectFields)
+      .sort({ createdAt: -1 })
+      .limit(effectiveLimit)
+      .lean();
   }
 
   static async getPatientByUhid(uhid, user) {

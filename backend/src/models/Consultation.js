@@ -66,5 +66,7 @@ consultationSchema.plugin(encryptedFieldsPlugin, {
 consultationSchema.index({ hospitalId: 1, doctorId: 1, createdAt: -1 });
 consultationSchema.index({ hospitalId: 1, patientId: 1, createdAt: -1 });
 consultationSchema.index({ hospitalId: 1, createdAt: -1 });
+consultationSchema.index({ appointmentId: 1 });
+consultationSchema.index({ hospitalId: 1, status: 1, createdAt: -1 });
 
 export const Consultation = tenantAwareModel(mongoose.model('Consultation', consultationSchema));

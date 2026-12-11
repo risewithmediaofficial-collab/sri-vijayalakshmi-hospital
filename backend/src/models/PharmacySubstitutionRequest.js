@@ -30,6 +30,9 @@ const pharmacySubstitutionRequestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+pharmacySubstitutionRequestSchema.index({ hospitalId: 1, status: 1, createdAt: -1 });
+pharmacySubstitutionRequestSchema.index({ patientId: 1, createdAt: -1 });
+
 export const PharmacySubstitutionRequest = tenantAwareModel(mongoose.model(
   'PharmacySubstitutionRequest',
   pharmacySubstitutionRequestSchema

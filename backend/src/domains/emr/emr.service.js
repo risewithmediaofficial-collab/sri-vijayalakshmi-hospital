@@ -717,6 +717,7 @@ export class EmrService {
       .populate('patientId', 'firstName lastName uhid phone age gender')
       .populate('doctorId', 'name specialization cabinNo')
       .sort({ followUpDate: 1 })
+      .limit(200)
       .lean();
 
     const today = new Date();

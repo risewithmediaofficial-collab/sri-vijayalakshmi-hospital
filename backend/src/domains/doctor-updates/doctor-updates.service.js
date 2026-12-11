@@ -53,6 +53,8 @@ export class DoctorUpdatesService {
 
     return await DoctorUpdate.find(query)
       .populate('doctorId', 'name specialization cabinNo')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean({ getters: true });
   }
 }

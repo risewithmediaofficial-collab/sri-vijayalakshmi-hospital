@@ -61,8 +61,14 @@ export const getPatients = async (req, res, next) => {
     const query = req.query.q || req.query.query || '';
     const hospitalId = req.query.hospitalId || null;
     const limit = req.query.limit ? parseInt(req.query.limit, 10) : null;
-    const patients = await PatientsService.getPatients(req.user, query, hospitalId, { limit });
-    return sendSuccess(res, 200, 'Patients retrieved successfully', patients);
+    const page = req.query.page ? Math.max(1, parseInt(req.query.page, 10)) : null;
+    const paginated = req.query.paginated === 'true' || page !== null;
+    const result = await PatientsService.getPatients(req.user, query, hospitalId, {
+      limit,
+      page,
+      paginated,
+    });
+    return sendSuccess(res, 200, 'Patients retrieved successfully', result);
   } catch (error) {
     next(error);
   }

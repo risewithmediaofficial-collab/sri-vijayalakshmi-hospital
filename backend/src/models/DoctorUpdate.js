@@ -43,4 +43,7 @@ const doctorUpdateSchema = new mongoose.Schema(
 
 doctorUpdateSchema.plugin(encryptedFieldsPlugin, { fields: ['content'] });
 
+doctorUpdateSchema.index({ hospitalId: 1, patientId: 1, createdAt: -1 });
+doctorUpdateSchema.index({ admissionId: 1, createdAt: -1 });
+
 export const DoctorUpdate = tenantAwareModel(mongoose.model('DoctorUpdate', doctorUpdateSchema));

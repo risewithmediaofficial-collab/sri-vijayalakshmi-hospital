@@ -69,7 +69,9 @@ export const getAdmissionHistory = async (req, res, next) => {
       .sort({ admissionNumber: 1 })
       .populate('doctorId', 'name specialization')
       .populate('assignedNurseId', 'name role')
-      .select('admissionNumber admissionReference status admittedAt dischargedAt wardType bedNumber targetWardName admissionReason careTeamAssigned');
+      .select('admissionNumber admissionReference status admittedAt dischargedAt wardType bedNumber targetWardName admissionReason careTeamAssigned')
+      .limit(100)
+      .lean({ getters: true });
     return sendSuccess(res, 200, 'Admission history retrieved', admissions);
   } catch (error) {
     next(error);
